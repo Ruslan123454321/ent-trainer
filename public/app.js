@@ -482,5 +482,9 @@ function viewBank(el) {
 }
 
 /* ---------- старт ---------- */
+// запрет масштабирования щипком (iOS) и фиксация вертикальной ориентации, где браузер позволяет
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+try { screen.orientation && screen.orientation.lock && screen.orientation.lock('portrait').catch(() => {}); } catch {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 loadData().then(render).catch(() => { $('#app').innerHTML = '<div class="card">Не удалось загрузить вопросы. Проверьте соединение.</div>'; });

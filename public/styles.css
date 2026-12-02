@@ -216,3 +216,13 @@ details.series[open]{padding-bottom:14px}
 .vtile.bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
 .legendv{margin:10px 0 0;font-size:12px}
 .ctx{font-size:14px;line-height:1.5}
+
+/* без масштабирования двойным касанием и щипком */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* телефон в горизонтальном положении: просим повернуть обратно */
+.rotate{display:none}
+@media (orientation:landscape) and (max-height:520px) and (pointer:coarse){
+  .rotate{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);color:var(--ink);text-align:center;font-weight:600}
+  .rotate svg{width:56px;height:56px;fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .rotate p{margin:0;font-size:17px}
+}
