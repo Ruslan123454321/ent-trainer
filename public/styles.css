@@ -183,3 +183,17 @@ details.fmt summary{cursor:pointer;font-weight:600;color:var(--accent)}
 pre{white-space:pre-wrap;font-size:12px;color:var(--ink2);margin:10px 0 0}
 
 .subject .variants{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
+
+/* карточка предмета — кнопка; страница предмета */
+button.subject{width:100%;text-align:left;cursor:pointer;color:inherit;font:inherit;grid-template-columns:auto 1fr auto;transition:transform .12s,border-color .15s}
+button.subject:hover{border-color:color-mix(in srgb,var(--c) 45%,var(--line))} button.subject:active{transform:scale(.99)}
+.subject .go{grid-row:span 2;color:var(--ink2)} .subject .go .ico{width:22px;height:22px}
+.subject .mastery{grid-column:1/-1}
+.back{align-self:flex-start;padding:8px 14px;font-size:14px}
+.sub-head{display:flex;gap:14px;align-items:center}
+.sub-head .chipico{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 16%,var(--surface));color:var(--c);flex:none}
+.sub-head .chipico .ico{width:30px;height:30px} .sub-head h2{font-size:18px}
+.sect{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin:8px 0 -4px;font-family:var(--f-body);font-weight:600}
+button.vrow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;color:inherit;font:inherit;padding:14px 16px}
+button.vrow:active{transform:scale(.99)} button.vrow .ico{color:var(--ink2)}
+.vnum{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 16%,var(--surface));font:700 18px var(--f-disp)}

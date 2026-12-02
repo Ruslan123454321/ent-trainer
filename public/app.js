@@ -8,7 +8,7 @@ const store = {
 const LETTERS = 'ABCDEF';
 const MAX_Q = 20, DAILY_GOAL = 20;
 let DATA = { subjects: [], questions: [] };
-let S = null, tick = null, tab = 'home', lastKey = '', chartView = 'chart';
+let S = null, tick = null, tab = 'home', lastKey = '', chartView = 'chart', page = null;
 
 /* ---------- иконки ---------- */
 const P = {
@@ -66,17 +66,20 @@ function streakInfo() {
 /* ---------- каркас ---------- */
 const TABS = [['home', 'Тесты', 'home'], ['stats', 'Прогресс', 'chart'], ['remind', 'Напоминания', 'bell'], ['bank', 'Вопросы', 'lib']];
 $('#tabs').innerHTML = TABS.map(([k, l, i]) => `<button data-tab="${k}">${ic(i)}<span>${l}</span></button>`).join('');
-document.addEventListener('click', e => { const b = e.target.closest('#tabs button'); if (b) { tab = b.dataset.tab; S = null; stopTimer(); render(); window.scrollTo(0, 0); } });
-const go = t => { tab = t; S = null; stopTimer(); render(); window.scrollTo(0, 0); };
+document.addEventListener('click', e => { const b = e.target.closest('#tabs button'); if (b) { tab = b.dataset.tab; page = null; S = null; stopTimer(); render(); window.scrollTo(0, 0); } });
+const go = t => { tab = t; page = null; S = null; stopTimer(); render(); window.scrollTo(0, 0); };
+const openPage = (type, sid) => { S = null; stopTimer(); tab = 'home'; page = { type, sid }; render(); window.scrollTo(0, 0); };
+const openSubject = sid => openPage('subject', sid), openReview = sid => openPage('review', sid);
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
 
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#tabs').hidden = !!(S && !S.finished);
-  const el = $('#app'), key = S ? (S.finished ? 'r' : 'q' + S.i) : tab;
+  const el = $('#app'), key = S ? (S.finished ? 'r' : 'q' + S.i) : page ? page.type + page.sid : tab;
   el.className = key !== lastKey ? 'view' : ''; lastKey = key;
   $('#timer').hidden = !S;
   if (S) return S.finished ? viewResult(el) : viewQuestion(el);
+  if (page) return (page.type === 'review' ? viewReview : viewSubject)(el);
   $('#title').textContent = { home: 'ЕНТ Тренер', stats: 'Прогресс', remind: 'Напоминания', bank: 'База вопросов' }[tab];
   ({ home: viewHome, stats: viewStats, remind: viewRemind, bank: viewBank })[tab](el);
 }
@@ -98,19 +101,62 @@ function viewHome(el) {
       const n = DATA.questions.filter(q => q.subject === s.id).length, m = mistakesOf(s.id).length;
       const t = Object.entries(store.get('topics', {})).filter(([k]) => k.startsWith(s.id + '|')).reduce((a, [, v]) => [a[0] + v.ok, a[1] + v.total], [0, 0]);
       const mast = pct(t[0], t[1]);
-      return `<article class="card subject sub-${s.id}">
+      const nv = vars(s.id).length;
+      return `<button class="card subject sub-${s.id}" data-open="${s.id}">
         <div class="chipico">${ic(s.id)}</div>
         <h2>${esc(s.name)}</h2>
-        <div class="meta"><span class="muted">${n} вопросов</span>${m ? `<span class="pill bad">${m} ${plural(m, 'ошибка', 'ошибки', 'ошибок')}</span>` : t[1] ? '<span class="pill ok">без ошибок</span>' : ''}</div>
+        <span class="go" aria-hidden="true">${ic('chev')}</span>
+        <div class="meta"><span class="muted">${n} вопросов${nv ? ` · ${nv} ${plural(nv, 'вариант', 'варианта', 'вариантов')}` : ''}</span>${m ? `<span class="pill bad">${m} ${plural(m, 'ошибка', 'ошибки', 'ошибок')}</span>` : t[1] ? '<span class="pill ok">без ошибок</span>' : ''}</div>
         ${t[1] ? `<div class="mastery" title="Освоение: ${mast}%"><i style="width:${mast}%"></i></div>` : ''}
-        <div class="actions"><button class="btn" data-start="${s.id}" data-mode="exam">Пробный тест ${ic('right')}</button>
-        <button class="btn sec" data-start="${s.id}" data-mode="mistakes" ${m ? '' : 'disabled'}>${ic('retry')} Работа над ошибками</button></div>
-        ${vars(s.id).length ? `<div class="variants"><span class="muted">Пробные варианты:</span>${vars(s.id).map(v => `<button class="chip" data-var="${v}" data-sid="${s.id}">Вариант ${v}</button>`).join('')}</div>` : ''}
-      </article>`;
+      </button>`;
     }).join('')}
     <p class="muted">Баллы как на ЕНТ: 1 балл за вопрос с одним ответом, 2 балла за вопрос с несколькими ответами (1 балл при одной ошибке).</p></div>`;
-  el.querySelectorAll('[data-start]').forEach(b => b.onclick = () => startTest(b.dataset.start, b.dataset.mode));
-  el.querySelectorAll('[data-var]').forEach(b => b.onclick = () => startTest(b.dataset.sid, 'variant', b.dataset.var));
+  el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSubject(b.dataset.open));
+}
+
+/* ---------- страница предмета ---------- */
+const numSort = (x, y) => String(x).localeCompare(String(y), undefined, { numeric: true });
+function staticOpts(q) {
+  return q.options.map((o, k) => { const ok = q.answer.includes(k); return `<div class="opt static ${ok ? 'ok' : ''}"><span class="k">${ok ? ic('check') : LETTERS[k]}</span><span>${esc(o)}</span></div>`; }).join('');
+}
+function viewSubject(el) {
+  const sid = page.sid, sd = subj(sid), m = mistakesOf(sid).length, h = store.get('history', []);
+  $('#title').textContent = sd.name;
+  const vs = vars(sid).sort(numSort);
+  el.innerHTML = `<div class="stack sub-${sid}">
+    <button class="btn ghost back" id="back">${ic('left')} Все предметы</button>
+    <section class="card sub-head"><div class="chipico">${ic(sid)}</div><div><h2>${esc(sd.name)}</h2><span class="muted">${DATA.questions.filter(q => q.subject === sid).length} вопросов в базе</span></div></section>
+    <h3 class="sect">Пробные варианты</h3>
+    ${vs.length ? vs.map(v => {
+      const qn = DATA.questions.filter(q => q.subject === sid && q.variant === v).length;
+      const att = h.filter(x => x.subject === sid && x.mode === 'variant' && x.variant === v), last = att[att.length - 1], p = last ? pct(last.got, last.max) : 0;
+      return `<button class="card vrow" data-var="${v}"><span class="vnum">${esc(v)}</span><span class="grow"><b>Вариант ${esc(v)}</b><br><span class="muted">${qn} вопросов${last ? '' : ' · ещё не проходили'}</span></span>${last ? `<span class="pill ${p >= 70 ? 'ok' : p >= 50 ? 'gold' : 'bad'}">${last.got}/${last.max} · ${p}%</span>` : ''}${ic('chev')}</button>`;
+    }).join('') : '<p class="muted">Вариантов пока нет. Добавьте их во вкладке «Вопросы».</p>'}
+    <h3 class="sect">Случайный тест</h3>
+    <section class="card"><p class="muted" style="margin:0 0 12px">${MAX_Q} случайных вопросов из всей базы предмета.</p><button class="btn" id="rand">Начать тест ${ic('right')}</button></section>
+    <h3 class="sect">Работа над ошибками</h3>
+    <section class="card"><p class="muted" style="margin:0 0 12px">${m ? `Накопилось ${m} ${plural(m, 'неверный вопрос', 'неверных вопроса', 'неверных вопросов')}. Сначала разберите их с правильными ответами, потом откроется тест.` : 'Ошибок нет. Они появятся здесь после первого теста.'}</p>
+      <button class="btn sec" id="rev" ${m ? '' : 'disabled'}>${ic('bulb')} Разобрать ошибки${m ? ' (' + m + ')' : ''}</button></section></div>`;
+  $('#back').onclick = () => go('home');
+  $('#rand').onclick = () => startTest(sid, 'exam');
+  $('#rev').onclick = () => openReview(sid);
+  el.querySelectorAll('[data-var]').forEach(b => b.onclick = () => startTest(sid, 'variant', b.dataset.var));
+}
+function viewReview(el) {
+  const sid = page.sid, sd = subj(sid), qs = mistakesOf(sid);
+  $('#title').textContent = 'Разбор ошибок';
+  el.innerHTML = `<div class="stack sub-${sid}">
+    <button class="btn ghost back" id="back">${ic('left')} ${esc(sd.name)}</button>
+    <section class="card"><h2 style="font-size:17px">${qs.length} ${plural(qs.length, 'вопрос', 'вопроса', 'вопросов')} к разбору</h2>
+      <p class="muted" style="margin:6px 0 0">Прочитайте вопросы и правильные ответы. Кнопка теста по ошибкам в самом конце страницы.</p></section>
+    ${qs.map((q, i) => `<section class="card"><div class="row" style="justify-content:space-between"><span class="pill">${i + 1} / ${qs.length}</span><span class="muted">${esc(q.topic)}</span></div>
+      ${q.context ? `<div class="ctx"><b>Источник</b>${esc(q.context)}</div>` : ''}
+      <p class="qtext">${esc(q.q)}</p>${staticOpts(q)}
+      ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: ключа к варианту не было. Сверьте его.</div>' : ''}
+      <div class="hint">${ic('bulb')}<span>${esc(q.explanation || '')}</span></div></section>`).join('')}
+    ${qs.length ? `<section class="card" style="text-align:center"><p class="muted" style="margin:0 0 12px">Разобрали все ответы? Теперь проверьте себя.</p><button class="btn gold" id="go">Пройти тест по ошибкам ${ic('right')}</button></section>` : '<p class="muted">Ошибок больше нет.</p>'}</div>`;
+  $('#back').onclick = () => openSubject(sid);
+  if ($('#go')) $('#go').onclick = () => startTest(sid, 'mistakes');
 }
 const vars = sid => [...new Set(DATA.questions.filter(q => q.subject === sid && q.variant).map(q => q.variant))];
 const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
@@ -163,7 +209,7 @@ function viewQuestion(el) {
     if (left && !confirmStep($('#fin'), `Без ответа: ${left}. Завершить?`)) return;
     finish();
   };
-  $('#quit').onclick = () => { if (confirmStep($('#quit'), 'Выйти без сохранения? Нажмите ещё раз')) go('home'); };
+  $('#quit').onclick = () => { if (confirmStep($('#quit'), 'Выйти без сохранения? Нажмите ещё раз')) openSubject(S.sid); };
 }
 // подтверждение двойным нажатием (confirm() может быть недоступен в установленном приложении)
 function confirmStep(btn, msg) {
@@ -203,8 +249,8 @@ function viewResult(el) {
       <h2>${msg}</h2>
       <p class="muted" style="margin:0">Ошибок: ${wrong} · Время: ${String(secs / 60 | 0).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}</p>
       <div class="row" style="justify-content:center;margin-top:8px">
-        ${wrong ? `<button class="btn" id="retry">${ic('retry')} Тест по ошибкам</button>` : ''}
-        <button class="btn sec" id="again">Новый тест</button><button class="btn ghost" id="home">На главную</button>
+        ${wrong ? `<button class="btn" id="retry">${ic('bulb')} Разобрать ошибки</button>` : ''}
+        <button class="btn sec" id="again">Новый тест</button><button class="btn ghost" id="home">К предмету</button>
       </div>
     </section>
     <h3 style="font-size:15px;margin-top:6px">Разбор</h3>
@@ -219,9 +265,9 @@ function viewResult(el) {
         ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: ключа к варианту не было. Сверьте его.</div>' : ''}
         <div class="hint">${ic('bulb')}<span>${esc(q.explanation || '')}</span></div></div></details>`;
     }).join('')}</div>`;
-  $('#home').onclick = () => go('home');
+  $('#home').onclick = () => openSubject(S.sid);
   $('#again').onclick = () => startTest(S.sid, S.mode === 'variant' ? 'variant' : 'exam', S.variant);
-  if ($('#retry')) $('#retry').onclick = () => startTest(S.sid, 'mistakes');
+  if ($('#retry')) $('#retry').onclick = () => openReview(S.sid);
 }
 
 /* ---------- прогресс ---------- */
