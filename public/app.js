@@ -6,6 +6,11 @@ const store = {
   set(k, v) { try { localStorage.setItem('ent.' + k, JSON.stringify(v)); } catch {} }
 };
 const LETTERS = 'ABCDEF';
+function mediaHtml(q) {
+  const imgs = [...(q.ctxImages || []), ...(q.images || [])];
+  return (q.context ? `<div class="ctx"><b>${esc(q.contextTitle || 'Источник')}</b>${esc(q.context)}</div>` : '') +
+    (imgs.length ? `<div class="qimgs">${imgs.map(s => `<img src="${esc(s)}" loading="lazy" alt="Иллюстрация к заданию">`).join('')}</div>` : '');
+}
 const MAX_Q = 20, DAILY_GOAL = 20;
 let DATA = { subjects: [], questions: [] };
 let S = null, tick = null, tab = 'home', lastKey = '', chartView = 'chart', page = null;
@@ -35,6 +40,15 @@ const ring = (p, c, track = 'var(--surface2)', w = 9) => {
 /* ---------- данные ---------- */
 async function loadData() {
   DATA = await (await fetch('data/questions.json')).json();
+  const packs = await Promise.all((DATA.packs || []).map(p => fetch(p).then(r => r.ok ? r.json() : null).catch(() => null)));
+  for (const pk of packs) {
+    if (!pk) continue;
+    for (const q of pk.questions) {
+      const c = q.ctx && pk.contexts[q.ctx];
+      if (c) { q.context = c.text; q.contextTitle = c.title; q.ctxImages = c.images; }
+      DATA.questions.push(q);
+    }
+  }
   const ids = new Set(DATA.questions.map(q => q.id));
   for (const q of store.get('custom', [])) if (!ids.has(q.id)) DATA.questions.push(q);
 }
@@ -101,12 +115,12 @@ function viewHome(el) {
       const n = DATA.questions.filter(q => q.subject === s.id).length, m = mistakesOf(s.id).length;
       const t = Object.entries(store.get('topics', {})).filter(([k]) => k.startsWith(s.id + '|')).reduce((a, [, v]) => [a[0] + v.ok, a[1] + v.total], [0, 0]);
       const mast = pct(t[0], t[1]);
-      const nv = vars(s.id).length;
+      const nv = variantList(s.id).reduce((t, g) => t + g.items.length, 0);
       return `<button class="card subject sub-${s.id}" data-open="${s.id}">
         <div class="chipico">${ic(s.id)}</div>
         <h2>${esc(s.name)}</h2>
         <span class="go" aria-hidden="true">${ic('chev')}</span>
-        <div class="meta"><span class="muted">${n} вопросов${nv ? ` · ${nv} ${plural(nv, 'вариант', 'варианта', 'вариантов')}` : ''}</span>${m ? `<span class="pill bad">${m} ${plural(m, 'ошибка', 'ошибки', 'ошибок')}</span>` : t[1] ? '<span class="pill ok">без ошибок</span>' : ''}</div>
+        <div class="meta"><span class="muted">${n} вопросов${nv ? ` · ${nv} ${plural(nv, 'готовый тест', 'готовых теста', 'готовых тестов')}` : ''}</span>${m ? `<span class="pill bad">${m} ${plural(m, 'ошибка', 'ошибки', 'ошибок')}</span>` : t[1] ? '<span class="pill ok">без ошибок</span>' : ''}</div>
         ${t[1] ? `<div class="mastery" title="Освоение: ${mast}%"><i style="width:${mast}%"></i></div>` : ''}
       </button>`;
     }).join('')}
@@ -119,19 +133,36 @@ const numSort = (x, y) => String(x).localeCompare(String(y), undefined, { numeri
 function staticOpts(q) {
   return q.options.map((o, k) => { const ok = q.answer.includes(k); return `<div class="opt static ${ok ? 'ok' : ''}"><span class="k">${ok ? ic('check') : LETTERS[k]}</span><span>${esc(o)}</span></div>`; }).join('');
 }
+function variantList(sid) {
+  const ser = new Map();
+  for (const q of DATA.questions) {
+    if (q.subject !== sid || !q.variant) continue;
+    const name = q.series || 'Пробные варианты';
+    if (!ser.has(name)) ser.set(name, new Map());
+    const m = ser.get(name);
+    if (!m.has(q.variant)) m.set(q.variant, { id: q.variant, label: String(q.vlabel || q.variant), n: 0 });
+    m.get(q.variant).n++;
+  }
+  return [...ser].map(([name, m]) => ({ name, items: [...m.values()] }));
+}
 function viewSubject(el) {
   const sid = page.sid, sd = subj(sid), m = mistakesOf(sid).length, h = store.get('history', []);
   $('#title').textContent = sd.name;
-  const vs = vars(sid).sort(numSort);
+  const last = id => { const a = h.filter(x => x.subject === sid && x.mode === 'variant' && x.variant === id); return a[a.length - 1]; };
+  const cls = x => !x ? '' : pct(x.got, x.max) >= 70 ? 'ok' : pct(x.got, x.max) >= 50 ? 'gold' : 'bad';
+  const groups = variantList(sid);
+  const groupHtml = g => {
+    const done = g.items.filter(v => last(v.id)).length, grid = g.items.length > 6 && g.items.every(v => /^\d+$/.test(v.label));
+    return `<details class="series" ${g.items.length <= 12 ? 'open' : ''}><summary><span class="grow"><b>${esc(g.name)}</b><br><span class="muted">${g.items.length} ${plural(g.items.length, 'тест', 'теста', 'тестов')} · пройдено ${done}</span></span><span class="chev">${ic('chev')}</span></summary>
+      ${grid ? `<div class="vgrid">${g.items.map(v => { const l = last(v.id); return `<button class="vtile ${cls(l)}" data-var="${esc(v.id)}" title="${v.n} вопросов${l ? ' · ' + pct(l.got, l.max) + '%' : ''}">${esc(v.label)}</button>`; }).join('')}</div><p class="muted legendv">Зелёный: от 70%, жёлтый: от 50%, красный: ниже 50%.</p>`
+      : `<div class="stack" style="margin-top:10px">${g.items.map((v, i) => { const l = last(v.id), p = l ? pct(l.got, l.max) : 0;
+        return `<button class="card vrow" data-var="${esc(v.id)}"><span class="vnum">${/^\d+$/.test(v.label) ? esc(v.label) : i + 1}</span><span class="grow"><b>${/^\d+$/.test(v.label) ? 'Вариант ' + esc(v.label) : esc(v.label)}</b><br><span class="muted">${v.n} вопросов${l ? '' : ' · ещё не проходили'}</span></span>${l ? `<span class="pill ${p >= 70 ? 'ok' : p >= 50 ? 'gold' : 'bad'}">${l.got}/${l.max} · ${p}%</span>` : ''}${ic('chev')}</button>`; }).join('')}</div>`}</details>`;
+  };
   el.innerHTML = `<div class="stack sub-${sid}">
     <button class="btn ghost back" id="back">${ic('left')} Все предметы</button>
     <section class="card sub-head"><div class="chipico">${ic(sid)}</div><div><h2>${esc(sd.name)}</h2><span class="muted">${DATA.questions.filter(q => q.subject === sid).length} вопросов в базе</span></div></section>
-    <h3 class="sect">Пробные варианты</h3>
-    ${vs.length ? vs.map(v => {
-      const qn = DATA.questions.filter(q => q.subject === sid && q.variant === v).length;
-      const att = h.filter(x => x.subject === sid && x.mode === 'variant' && x.variant === v), last = att[att.length - 1], p = last ? pct(last.got, last.max) : 0;
-      return `<button class="card vrow" data-var="${v}"><span class="vnum">${esc(v)}</span><span class="grow"><b>Вариант ${esc(v)}</b><br><span class="muted">${qn} вопросов${last ? '' : ' · ещё не проходили'}</span></span>${last ? `<span class="pill ${p >= 70 ? 'ok' : p >= 50 ? 'gold' : 'bad'}">${last.got}/${last.max} · ${p}%</span>` : ''}${ic('chev')}</button>`;
-    }).join('') : '<p class="muted">Вариантов пока нет. Добавьте их во вкладке «Вопросы».</p>'}
+    <h3 class="sect">Пробные тесты</h3>
+    ${groups.length ? groups.map(groupHtml).join('') : '<p class="muted">Готовых тестов пока нет. Добавьте их во вкладке «Вопросы».</p>'}
     <h3 class="sect">Случайный тест</h3>
     <section class="card"><p class="muted" style="margin:0 0 12px">${MAX_Q} случайных вопросов из всей базы предмета.</p><button class="btn" id="rand">Начать тест ${ic('right')}</button></section>
     <h3 class="sect">Работа над ошибками</h3>
@@ -150,10 +181,10 @@ function viewReview(el) {
     <section class="card"><h2 style="font-size:17px">${qs.length} ${plural(qs.length, 'вопрос', 'вопроса', 'вопросов')} к разбору</h2>
       <p class="muted" style="margin:6px 0 0">Прочитайте вопросы и правильные ответы. Кнопка теста по ошибкам в самом конце страницы.</p></section>
     ${qs.map((q, i) => `<section class="card"><div class="row" style="justify-content:space-between"><span class="pill">${i + 1} / ${qs.length}</span><span class="muted">${esc(q.topic)}</span></div>
-      ${q.context ? `<div class="ctx"><b>Источник</b>${esc(q.context)}</div>` : ''}
+      ${mediaHtml(q)}
       <p class="qtext">${esc(q.q)}</p>${staticOpts(q)}
       ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: ключа к варианту не было. Сверьте его.</div>' : ''}
-      <div class="hint">${ic('bulb')}<span>${esc(q.explanation || '')}</span></div></section>`).join('')}
+      ${q.explanation ? `<div class="hint">${ic('bulb')}<span>${esc(q.explanation)}</span></div>` : ''}</section>`).join('')}
     ${qs.length ? `<section class="card" style="text-align:center"><p class="muted" style="margin:0 0 12px">Разобрали все ответы? Теперь проверьте себя.</p><button class="btn gold" id="go">Пройти тест по ошибкам ${ic('right')}</button></section>` : '<p class="muted">Ошибок больше нет.</p>'}</div>`;
   $('#back').onclick = () => openSubject(sid);
   if ($('#go')) $('#go').onclick = () => startTest(sid, 'mistakes');
@@ -167,7 +198,8 @@ function startTest(sid, mode, variant) {
   const pool = mode === 'mistakes' ? mistakesOf(sid) : mode === 'variant' ? DATA.questions.filter(q => q.subject === sid && q.variant === variant) : bank.concat(DATA.questions.filter(q => q.subject === sid && q.variant));
   if (!pool.length) return toast('Нет вопросов');
   const qs = mode === 'variant' ? pool.slice().sort((x, y) => x.n - y.n) : shuffle(pool).slice(0, MAX_Q);
-  S = { sid, mode, variant, qs, ans: qs.map(() => []), i: 0, start: Date.now(), finished: false };
+  const vl = mode === 'variant' && qs[0] ? String(qs[0].vlabel || variant) : '';
+  S = { sid, mode, variant, vtitle: /^\d+$/.test(vl) ? 'вариант ' + vl : vl, qs, ans: qs.map(() => []), i: 0, start: Date.now(), finished: false };
   startTimer(); render(); window.scrollTo(0, 0);
 }
 function startTimer() {
@@ -179,12 +211,12 @@ function stopTimer() { clearInterval(tick); tick = null; }
 
 function viewQuestion(el) {
   const q = S.qs[S.i], sel = S.ans[S.i], sd = subj(S.sid), multi = q.type === 'multiple';
-  $('#title').textContent = sd.name + (S.mode === 'mistakes' ? ' · ошибки' : S.mode === 'variant' ? ' · вариант ' + S.variant : '');
+  $('#title').textContent = sd.name + (S.mode === 'mistakes' ? ' · ошибки' : S.mode === 'variant' ? ' · ' + S.vtitle : '');
   el.innerHTML = `<div class="sub-${S.sid}">
     <div class="segs">${S.qs.map((_, k) => `<i class="${k === S.i ? 'cur' : S.ans[k].length ? 'done' : ''}"></i>`).join('')}</div>
     <section class="card qcard">
       <div class="row" style="justify-content:space-between"><span class="tag">${esc(q.topic)}</span><span class="pill">${S.i + 1} / ${S.qs.length}</span></div>
-      ${q.context ? `<div class="ctx"><b>Источник</b>${esc(q.context)}</div>` : ''}
+      ${mediaHtml(q)}
       <p class="qtext">${esc(q.q)}</p>
       <p class="muted" style="margin:0 0 2px">${multi ? 'Выберите все верные ответы' : 'Выберите один ответ'}</p>
       ${q.options.map((o, k) => `<button class="opt ${sel.includes(k) ? 'sel' : ''}" data-k="${k}" aria-pressed="${sel.includes(k)}"><span class="k">${sel.includes(k) ? ic('check') : LETTERS[k]}</span><span>${esc(o)}</span></button>`).join('')}
@@ -232,7 +264,7 @@ function finish() {
   });
   S.got = got; S.max = max;
   const h = store.get('history', []);
-  h.push({ t: Date.now(), subject: S.sid, mode: S.mode, variant: S.variant, got, max, n: S.qs.length, secs: (S.end - S.start) / 1000 | 0 });
+  h.push({ t: Date.now(), subject: S.sid, mode: S.mode, variant: S.variant, vl: S.vtitle, got, max, n: S.qs.length, secs: (S.end - S.start) / 1000 | 0 });
   store.set('history', h.slice(-200)); store.set('mistakes', mist); store.set('topics', topics);
   render(); window.scrollTo(0, 0);
 }
@@ -244,7 +276,7 @@ function viewResult(el) {
   $('#title').textContent = 'Результат';
   el.innerHTML = `<div class="stack sub-${S.sid}">
     <section class="card result">
-      <span class="eyebrow">${esc(subj(S.sid).name)}${S.mode === 'mistakes' ? ' · работа над ошибками' : S.mode === 'variant' ? ' · вариант ' + S.variant : ''}</span>
+      <span class="eyebrow">${esc(subj(S.sid).name)}${S.mode === 'mistakes' ? ' · работа над ошибками' : S.mode === 'variant' ? ' · ' + S.vtitle : ''}</span>
       <div class="bigring">${ring(p / 100, col, 'var(--surface2)', 8)}<div class="c"><b>${S.got}/${S.max}</b><span>${p}%</span></div></div>
       <h2>${msg}</h2>
       <p class="muted" style="margin:0">Ошибок: ${wrong} · Время: ${String(secs / 60 | 0).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}</p>
@@ -257,13 +289,13 @@ function viewResult(el) {
     ${S.qs.map((q, i) => {
       const r = S.res[i], sel = S.ans[i], cls = r.full ? '' : r.got ? 'half' : 'bad';
       return `<details class="rv ${cls}" ${r.full ? '' : 'open'}><summary><span class="st">${ic(r.full ? 'check' : r.got ? 'half' : 'x')}</span><span class="q">${i + 1}. ${esc(q.q)}</span><span class="chev">${ic('chev')}</span></summary>
-        <div class="body">${q.context ? `<div class="ctx"><b>Источник</b>${esc(q.context)}</div>` : ''}
+        <div class="body">${mediaHtml(q)}
         ${q.options.map((o, k) => {
           const a = q.answer.includes(k), s = sel.includes(k);
           return `<div class="opt static ${a ? 'ok' : s ? 'no' : ''}"><span class="k">${a ? ic('check') : s ? ic('x') : LETTERS[k]}</span><span>${esc(o)}${s ? ' <i class="muted">(ваш ответ)</i>' : ''}</span></div>`;
         }).join('')}
         ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: ключа к варианту не было. Сверьте его.</div>' : ''}
-        <div class="hint">${ic('bulb')}<span>${esc(q.explanation || '')}</span></div></div></details>`;
+        ${q.explanation ? `<div class="hint">${ic('bulb')}<span>${esc(q.explanation)}</span></div>` : ''}</div></details>`;
     }).join('')}</div>`;
   $('#home').onclick = () => openSubject(S.sid);
   $('#again').onclick = () => startTest(S.sid, S.mode === 'variant' ? 'variant' : 'exam', S.variant);
@@ -302,7 +334,7 @@ function viewStats(el) {
 const legend = last => `<div class="legend">${[...new Set(last.map(x => x.subject))].map(s => `<span class="sub-${s}"><i></i>${SUBJ_SHORT[s] || s}</span>`).join('')}</div>`;
 function tableView(last) {
   return `<div class="scroll"><table class="t"><thead><tr><th>Дата</th><th>Предмет</th><th>Баллы</th><th>%</th></tr></thead><tbody>${last.slice().reverse().map(x =>
-    `<tr><td>${new Date(x.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</td><td>${SUBJ_SHORT[x.subject] || x.subject}${x.mode === 'mistakes' ? ' (ошибки)' : x.mode === 'variant' ? ' (вар. ' + x.variant + ')' : ''}</td><td>${x.got}/${x.max}</td><td>${pct(x.got, x.max)}%</td></tr>`).join('')}</tbody></table></div>`;
+    `<tr><td>${new Date(x.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</td><td>${SUBJ_SHORT[x.subject] || x.subject}${x.mode === 'mistakes' ? ' (ошибки)' : x.mode === 'variant' ? ' (' + (x.vl || x.variant) + ')' : ''}</td><td>${x.got}/${x.max}</td><td>${pct(x.got, x.max)}%</td></tr>`).join('')}</tbody></table></div>`;
 }
 const CH = { w: 640, h: 250, l: 34, r: 14, t: 14, b: 26 };
 const cx = (i, n) => CH.l + (n < 2 ? (CH.w - CH.l - CH.r) / 2 : i * (CH.w - CH.l - CH.r) / (n - 1));

@@ -197,3 +197,22 @@ button.subject:hover{border-color:color-mix(in srgb,var(--c) 45%,var(--line))} b
 button.vrow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;color:inherit;font:inherit;padding:14px 16px}
 button.vrow:active{transform:scale(.99)} button.vrow .ico{color:var(--ink2)}
 .vnum{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 16%,var(--surface));font:700 18px var(--f-disp)}
+
+/* серии тестов, картинки */
+.qtext{white-space:pre-line}
+.qimgs{display:flex;flex-direction:column;gap:10px;margin:12px 0 0}
+.qimgs img{max-width:100%;height:auto;border-radius:12px;border:1px solid var(--line);background:#fff;align-self:flex-start}
+.ctx{white-space:pre-line}
+details.series{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:0 16px}
+details.series summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:center;padding:14px 0}
+details.series summary::-webkit-details-marker{display:none}
+details.series[open] summary .chev{transform:rotate(90deg)}
+details.series[open]{padding-bottom:14px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;margin-top:6px}
+.vtile{height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface2);color:var(--ink);font:700 15px var(--f-body);font-variant-numeric:tabular-nums;cursor:pointer}
+.vtile:active{transform:scale(.95)}
+.vtile.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.vtile.gold{background:var(--gold-soft);border-color:var(--gold);color:var(--gold-ink)}
+.vtile.bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.legendv{margin:10px 0 0;font-size:12px}
+.ctx{font-size:14px;line-height:1.5}
