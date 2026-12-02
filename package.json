@@ -1,0 +1,16 @@
+{
+  "name": "ent-trainer",
+  "version": "1.0.0",
+  "description": "ЕНТ Тренер — PWA для подготовки к ЕНТ",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "web-push": "^4.0.0"
+  },
+  "private": true
+}
