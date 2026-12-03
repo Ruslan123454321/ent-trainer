@@ -1635,6 +1635,7 @@
   "data/packs/y26.json",
   "data/packs/y25.json",
   "data/packs/m26.json",
-  "data/packs/per.json"
+  "data/packs/per.json",
+  "data/packs/geo.json"
  ]
 }

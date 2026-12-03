@@ -183,7 +183,7 @@ function viewReview(el) {
     ${qs.map((q, i) => `<section class="card"><div class="row" style="justify-content:space-between"><span class="pill">${i + 1} / ${qs.length}</span><span class="muted">${esc(q.topic)}</span></div>
       ${mediaHtml(q)}
       <p class="qtext">${esc(q.q)}</p>${staticOpts(q)}
-      ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: ключа к варианту не было. Сверьте его.</div>' : ''}
+      ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: официального ключа не было, ответ подобран вручную. Сверьте его.</div>' : ''}
       ${q.explanation ? `<div class="hint">${ic('bulb')}<span>${esc(q.explanation)}</span></div>` : ''}</section>`).join('')}
     ${qs.length ? `<section class="card" style="text-align:center"><p class="muted" style="margin:0 0 12px">Разобрали все ответы? Теперь проверьте себя.</p><button class="btn gold" id="go">Пройти тест по ошибкам ${ic('right')}</button></section>` : '<p class="muted">Ошибок больше нет.</p>'}</div>`;
   $('#back').onclick = () => openSubject(sid);
@@ -294,7 +294,7 @@ function viewResult(el) {
           const a = q.answer.includes(k), s = sel.includes(k);
           return `<div class="opt static ${a ? 'ok' : s ? 'no' : ''}"><span class="k">${a ? ic('check') : s ? ic('x') : LETTERS[k]}</span><span>${esc(o)}${s ? ' <i class="muted">(ваш ответ)</i>' : ''}</span></div>`;
         }).join('')}
-        ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: ключа к варианту не было. Сверьте его.</div>' : ''}
+        ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: официального ключа не было, ответ подобран вручную. Сверьте его.</div>' : ''}
         ${q.explanation ? `<div class="hint">${ic('bulb')}<span>${esc(q.explanation)}</span></div>` : ''}</div></details>`;
     }).join('')}</div>`;
   $('#home').onclick = () => openSubject(S.sid);
