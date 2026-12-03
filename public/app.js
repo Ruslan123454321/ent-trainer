@@ -105,11 +105,11 @@ function viewHome(el) {
   const ex = store.get('examDate', ''), days = ex ? Math.ceil((new Date(ex + 'T00:00') - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
   el.innerHTML = `<div class="stack">
     <section class="hero">
-      <div class="grow"><h2>${hi}!<br>${today >= DAILY_GOAL ? 'Норма на сегодня выполнена' : 'Время решать задания'}</h2>
+      <div class="grow"><span class="eyebrow">${hi}</span><h2>${today >= DAILY_GOAL ? 'Норма на сегодня выполнена' : 'Время решать задания'}</h2>
         <p>${today ? `Сегодня решено ${today} из ${DAILY_GOAL} вопросов.` : 'Начните с любого предмета, а ошибки разберём вместе.'}</p>
         <div class="chips"><span class="chip">${ic('flame')} ${streak} ${plural(streak, 'день', 'дня', 'дней')} подряд</span>
         ${days != null && days >= 0 ? `<span class="chip">${ic('clock')} до ЕНТ ${days} ${plural(days, 'день', 'дня', 'дней')}</span>` : ''}</div></div>
-      <div class="ringwrap">${ring(today / DAILY_GOAL, 'var(--gold)', 'rgba(255,255,255,.22)')}<div class="ringc"><div>${Math.min(today, DAILY_GOAL)}<small>из ${DAILY_GOAL}</small></div></div></div>
+      <div class="ringwrap">${ring(today / DAILY_GOAL, 'var(--accent)', 'var(--line)', 8)}<div class="ringc"><div>${Math.min(today, DAILY_GOAL)}<small>из ${DAILY_GOAL}</small></div></div></div>
     </section>
     ${DATA.subjects.map(s => {
       const n = DATA.questions.filter(q => q.subject === s.id).length, m = mistakesOf(s.id).length;
@@ -120,7 +120,7 @@ function viewHome(el) {
         <div class="chipico">${ic(s.id)}</div>
         <h2>${esc(s.name)}</h2>
         <span class="go" aria-hidden="true">${ic('chev')}</span>
-        <div class="meta"><span class="muted">${n} вопросов${nv ? ` · ${nv} ${plural(nv, 'готовый тест', 'готовых теста', 'готовых тестов')}` : ''}</span>${m ? `<span class="pill bad">${m} ${plural(m, 'ошибка', 'ошибки', 'ошибок')}</span>` : t[1] ? '<span class="pill ok">без ошибок</span>' : ''}</div>
+        <div class="meta"><span class="muted">${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}${nv ? ` · ${nv} ${plural(nv, 'готовый тест', 'готовых теста', 'готовых тестов')}` : ''}</span>${m ? `<span class="pill bad">${m} ${plural(m, 'ошибка', 'ошибки', 'ошибок')}</span>` : t[1] ? '<span class="pill ok">без ошибок</span>' : ''}</div>
         ${t[1] ? `<div class="mastery" title="Освоение: ${mast}%"><i style="width:${mast}%"></i></div>` : ''}
       </button>`;
     }).join('')}
@@ -133,6 +133,8 @@ const numSort = (x, y) => String(x).localeCompare(String(y), undefined, { numeri
 function staticOpts(q) {
   return q.options.map((o, k) => { const ok = q.answer.includes(k); return `<div class="opt static ${ok ? 'ok' : ''}"><span class="k">${ok ? ic('check') : LETTERS[k]}</span><span>${esc(o)}</span></div>`; }).join('');
 }
+// свежие варианты сверху: 2027, 2026, затем остальные серии
+const seriesRank = n => { const y = /Варианты (\d{4})/.exec(n); return y ? -y[1] : 0; };
 function variantList(sid) {
   const ser = new Map();
   for (const q of DATA.questions) {
@@ -143,7 +145,7 @@ function variantList(sid) {
     if (!m.has(q.variant)) m.set(q.variant, { id: q.variant, label: String(q.vlabel || q.variant), n: 0 });
     m.get(q.variant).n++;
   }
-  return [...ser].map(([name, m]) => ({ name, items: [...m.values()] }));
+  return [...ser].map(([name, m]) => ({ name, items: [...m.values()] })).sort((a, b) => seriesRank(a.name) - seriesRank(b.name));
 }
 function viewSubject(el) {
   const sid = page.sid, sd = subj(sid), m = mistakesOf(sid).length, h = store.get('history', []);
@@ -156,7 +158,7 @@ function viewSubject(el) {
     return `<details class="series" ${g.items.length <= 12 ? 'open' : ''}><summary><span class="grow"><b>${esc(g.name)}</b><br><span class="muted">${g.items.length} ${plural(g.items.length, 'тест', 'теста', 'тестов')} · пройдено ${done}</span></span><span class="chev">${ic('chev')}</span></summary>
       ${grid ? `<div class="vgrid">${g.items.map(v => { const l = last(v.id); return `<button class="vtile ${cls(l)}" data-var="${esc(v.id)}" title="${v.n} вопросов${l ? ' · ' + pct(l.got, l.max) + '%' : ''}">${esc(v.label)}</button>`; }).join('')}</div><p class="muted legendv">Зелёный: от 70%, жёлтый: от 50%, красный: ниже 50%.</p>`
       : `<div class="stack" style="margin-top:10px">${g.items.map((v, i) => { const l = last(v.id), p = l ? pct(l.got, l.max) : 0;
-        return `<button class="card vrow" data-var="${esc(v.id)}"><span class="vnum">${/^\d+$/.test(v.label) ? esc(v.label) : i + 1}</span><span class="grow"><b>${/^\d+$/.test(v.label) ? 'Вариант ' + esc(v.label) : esc(v.label)}</b><br><span class="muted">${v.n} вопросов${l ? '' : ' · ещё не проходили'}</span></span>${l ? `<span class="pill ${p >= 70 ? 'ok' : p >= 50 ? 'gold' : 'bad'}">${l.got}/${l.max} · ${p}%</span>` : ''}${ic('chev')}</button>`; }).join('')}</div>`}</details>`;
+        return `<button class="card vrow" data-var="${esc(v.id)}"><span class="vnum">${/^\d+$/.test(v.label) ? esc(v.label) : i + 1}</span><span class="grow"><b>${/^\d+$/.test(v.label) ? 'Вариант ' + esc(v.label) : esc(v.label)}</b><br><span class="muted">${v.n} ${plural(v.n, 'вопрос', 'вопроса', 'вопросов')}</span></span>${l ? `<span class="pill ${p >= 70 ? 'ok' : p >= 50 ? 'gold' : 'bad'}">${l.got}/${l.max} · ${p}%</span>` : ''}${ic('chev')}</button>`; }).join('')}</div>`}</details>`;
   };
   el.innerHTML = `<div class="stack sub-${sid}">
     <button class="btn ghost back" id="back">${ic('left')} Все предметы</button>
@@ -336,10 +338,11 @@ function tableView(last) {
   return `<div class="scroll"><table class="t"><thead><tr><th>Дата</th><th>Предмет</th><th>Баллы</th><th>%</th></tr></thead><tbody>${last.slice().reverse().map(x =>
     `<tr><td>${new Date(x.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</td><td>${SUBJ_SHORT[x.subject] || x.subject}${x.mode === 'mistakes' ? ' (ошибки)' : x.mode === 'variant' ? ' (' + (x.vl || x.variant) + ')' : ''}</td><td>${x.got}/${x.max}</td><td>${pct(x.got, x.max)}%</td></tr>`).join('')}</tbody></table></div>`;
 }
-const CH = { w: 640, h: 250, l: 34, r: 14, t: 14, b: 26 };
+const CH = { w: 640, h: 250, l: 34, r: 12, t: 14, b: 26 };
 const cx = (i, n) => CH.l + (n < 2 ? (CH.w - CH.l - CH.r) / 2 : i * (CH.w - CH.l - CH.r) / (n - 1));
 const cy = v => CH.t + (1 - v / 100) * (CH.h - CH.t - CH.b);
 function lineChart(last) {
+  CH.w = Math.max(300, Math.min(640, ($('#app').clientWidth || 640) - 38)); CH.h = CH.w < 450 ? 220 : 250;
   const n = last.length, subs = [...new Set(last.map(x => x.subject))];
   let g = [0, 50, 100].map(v => `<line class="grid" x1="${CH.l}" x2="${CH.w - CH.r}" y1="${cy(v)}" y2="${cy(v)}"/><text x="${CH.l - 8}" y="${cy(v) + 4}" text-anchor="end">${v}%</text>`).join('');
   const dates = last.map((x, i) => [i, new Date(x.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })]);
@@ -383,7 +386,7 @@ function viewRemind(el) {
       <div id="times" class="stack" style="gap:8px">${times.map((t, i) => `<div class="row"><input type="time" id="t${i}" value="${t}" data-t="${i}" aria-label="Время ${i + 1}">${times.length > 1 ? `<button class="btn bad" data-rm="${i}" aria-label="Удалить время">${ic('x')}</button>` : ''}</div>`).join('')}</div>
       ${times.length < 4 ? `<button class="btn sec" id="addt" style="margin-top:10px">${ic('plus')} Добавить время</button>` : ''}
       <h3 style="font-size:14px;margin:18px 0 8px">Дни недели</h3>
-      <div class="row" style="gap:6px">${DAYS.map((d, i) => `<button class="chip ${days.includes(i + 1) ? 'on' : ''}" data-d="${i + 1}" aria-pressed="${days.includes(i + 1)}">${d}</button>`).join('')}</div>
+      <div class="days">${DAYS.map((d, i) => `<button class="chip ${days.includes(i + 1) ? 'on' : ''}" data-d="${i + 1}" aria-pressed="${days.includes(i + 1)}">${d}</button>`).join('')}</div>
       <div class="row" style="margin-top:18px"><button class="btn" id="save">${r.enabled ? 'Сохранить' : 'Включить напоминания'}</button>
         ${r.enabled ? `<button class="btn sec" id="test">Проверить</button><button class="btn bad" id="off">Выключить</button>` : ''}</div>
       <div class="status ${status[0]}" style="margin-top:14px">${status[1]}</div>

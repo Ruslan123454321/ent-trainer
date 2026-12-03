@@ -1,4 +1,4 @@
-const CACHE = 'ent-v7';
+const CACHE = 'ent-v8';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'data/questions.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
