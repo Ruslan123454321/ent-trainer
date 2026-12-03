@@ -78,7 +78,7 @@ function streakInfo() {
 }
 
 /* ---------- каркас ---------- */
-const TABS = [['home', 'Тесты', 'home'], ['stats', 'Прогресс', 'chart'], ['remind', 'Напоминания', 'bell'], ['bank', 'Вопросы', 'lib']];
+const TABS = [['home', 'Тесты', 'home'], ['stats', 'Прогресс', 'chart'], ['remind', 'Напоминания', 'bell']];
 $('#tabs').innerHTML = TABS.map(([k, l, i]) => `<button data-tab="${k}">${ic(i)}<span>${l}</span></button>`).join('');
 document.addEventListener('click', e => { const b = e.target.closest('#tabs button'); if (b) { tab = b.dataset.tab; page = null; S = null; stopTimer(); render(); window.scrollTo(0, 0); } });
 const go = t => { tab = t; page = null; S = null; stopTimer(); render(); window.scrollTo(0, 0); };
@@ -94,8 +94,8 @@ function render() {
   $('#timer').hidden = !S;
   if (S) return S.finished ? viewResult(el) : viewQuestion(el);
   if (page) return (page.type === 'review' ? viewReview : viewSubject)(el);
-  $('#title').textContent = { home: 'ЕНТ Тренер', stats: 'Прогресс', remind: 'Напоминания', bank: 'База вопросов' }[tab];
-  ({ home: viewHome, stats: viewStats, remind: viewRemind, bank: viewBank })[tab](el);
+  $('#title').textContent = { home: 'ЕНТ Тренер', stats: 'Прогресс', remind: 'Напоминания' }[tab];
+  ({ home: viewHome, stats: viewStats, remind: viewRemind })[tab](el);
 }
 
 /* ---------- главная ---------- */
@@ -375,7 +375,7 @@ const MSG = { title: 'ЕНТ Тренер', body: 'Пора заниматься
 function viewRemind(el) {
   const r = rem(), perm = 'Notification' in window ? Notification.permission : 'unsupported';
   let times = r.times.slice(), days = r.days.slice();
-  const status = !r.enabled ? ['', 'Напоминания выключены.'] : r.push ? ['ok', `${ic('check')}<span>Включено. Уведомления приходят с сервера, даже когда приложение закрыто.</span>`] : ['warn', '<span>Включено локально: уведомление придёт, пока приложение открыто. Чтобы получать push при закрытом приложении, нужен сервер (см. README).</span>'];
+  const status = !r.enabled ? ['', 'Напоминания выключены.'] : r.push ? ['ok', `${ic('check')}<span>Включено. Уведомления приходят с сервера, даже когда приложение закрыто.</span>`] : ['warn', '<span>Включено локально: уведомление придёт, пока приложение открыто. Если нужно и при закрытом, нажмите «Выключить», затем снова «Включить» и разрешите уведомления.</span>'];
   el.innerHTML = `<div class="stack">
     <section class="card">
       <h3 style="font-size:16px">Время занятий</h3>
@@ -448,38 +448,6 @@ setInterval(async () => { // запасной вариант без сервер
   store.set('lastFired', key);
   (await navigator.serviceWorker.ready).showNotification(MSG.title, { body: MSG.body, icon: 'icons/icon-192.png' });
 }, 20000);
-
-/* ---------- импорт вопросов ---------- */
-function viewBank(el) {
-  const custom = store.get('custom', []);
-  el.innerHTML = `<div class="stack">
-    <section class="card"><h3 style="font-size:16px">Добавить задания из пробных ЕНТ</h3>
-      <p class="muted" style="margin:6px 0 12px">В базе ${DATA.questions.length} вопросов, добавлено вами: ${custom.length}. Вставьте JSON в формате ниже. Claude может перевести задания пробного ЕНТ в этот формат.</p>
-      <textarea id="json" aria-label="JSON с вопросами" placeholder='[{"id":"h101","subject":"history","topic":"Тема","q":"Текст вопроса","options":["A","B","C","D"],"answer":[1],"explanation":"Почему"}]'></textarea>
-      <div class="row" style="margin-top:12px"><button class="btn" id="imp">Импортировать</button>${custom.length ? '<button class="btn bad" id="clr">Удалить свои</button>' : ''}</div></section>
-    <section class="card"><details class="fmt"><summary>Формат вопроса</summary><pre>{
- "id": "уникальный id",
- "subject": "history | geography | math",
- "topic": "тема (для статистики)",
- "context": "текст-источник (необязательно)",
- "q": "вопрос",
- "options": ["вариант 1", "вариант 2", ...],
- "answer": [индексы верных, с нуля],
- "explanation": "пояснение"
-}</pre></details></section></div>`;
-  $('#imp').onclick = () => {
-    try {
-      const arr = JSON.parse($('#json').value), ok = [], sids = DATA.subjects.map(s => s.id);
-      for (const q of (Array.isArray(arr) ? arr : arr.questions || [])) {
-        if (!q.id || !sids.includes(q.subject) || !q.q || !Array.isArray(q.options) || q.options.length < 2 || !Array.isArray(q.answer) || !q.answer.length || q.answer.some(a => !(a in q.options))) throw new Error('Неверный вопрос: ' + JSON.stringify(q).slice(0, 80));
-        q.type = q.answer.length > 1 ? 'multiple' : 'single'; q.topic = q.topic || 'Без темы'; ok.push(q);
-      }
-      const map = new Map(custom.map(q => [q.id, q])); ok.forEach(q => map.set(q.id, q));
-      store.set('custom', [...map.values()]); toast(`Импортировано: ${ok.length}`); loadData().then(render);
-    } catch (e) { toast(e.message); }
-  };
-  if ($('#clr')) $('#clr').onclick = () => { if (!confirmStep($('#clr'), 'Удалить свои вопросы? Нажмите ещё раз')) return; store.set('custom', []); loadData().then(render); };
-}
 
 /* ---------- старт ---------- */
 // запрет масштабирования щипком (iOS) и фиксация вертикальной ориентации, где браузер позволяет
