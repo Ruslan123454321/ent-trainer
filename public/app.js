@@ -29,7 +29,7 @@ const P = {
   flame: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z',
   clock: 'M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2', retry: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
-  chev: 'M9 6l6 6-6 6', plus: 'M12 5v14M5 12h14', half: 'M5 12h14'
+  chev: 'M9 6l6 6-6 6', back: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', half: 'M5 12h14'
 };
 const ic = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const ring = (p, c, track = 'var(--surface2)', w = 9) => {
@@ -86,6 +86,21 @@ const openPage = (type, sid) => { S = null; stopTimer(); tab = 'home'; page = { 
 const openSubject = sid => openPage('subject', sid), openReview = sid => openPage('review', sid);
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
 
+/* ---------- навигационная панель как в iOS ---------- */
+function setNav(title, o = {}) {
+  $('#title').textContent = title;
+  const L = $('#large'); L.hidden = !o.large; L.firstElementChild.textContent = title;
+  const b = $('#navback'); b.hidden = !o.back;
+  if (o.back) { b.innerHTML = `${ic('back')}<span>${esc(o.back.label)}</span>`; b.onclick = o.back.fn; }
+  navScroll();
+}
+// большой заголовок прокручивается вместе со страницей, маленький плавно появляется в панели
+function navScroll() {
+  const p = $('#large').hidden ? 1 : Math.min(1, Math.max(0, (window.scrollY - 6) / 30));
+  const n = $('#nav'); n.style.setProperty('--p', p); n.classList.toggle('scrolled', p >= 1);
+}
+window.addEventListener('scroll', navScroll, { passive: true });
+
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('#tabs').hidden = !!(S && !S.finished);
@@ -94,7 +109,7 @@ function render() {
   $('#timer').hidden = !S;
   if (S) return S.finished ? viewResult(el) : viewQuestion(el);
   if (page) return (page.type === 'review' ? viewReview : viewSubject)(el);
-  $('#title').textContent = { home: 'ЕНТ Тренер', stats: 'Прогресс', remind: 'Напоминания' }[tab];
+  setNav({ home: 'ЕНТ Тренер', stats: 'Прогресс', remind: 'Напоминания' }[tab], { large: true });
   ({ home: viewHome, stats: viewStats, remind: viewRemind })[tab](el);
 }
 
@@ -109,7 +124,7 @@ function viewHome(el) {
         <p>${today ? `Сегодня решено ${today} из ${DAILY_GOAL} вопросов.` : 'Начните с любого предмета, а ошибки разберём вместе.'}</p>
         <div class="chips"><span class="chip">${ic('flame')} ${streak} ${plural(streak, 'день', 'дня', 'дней')} подряд</span>
         ${days != null && days >= 0 ? `<span class="chip">${ic('clock')} до ЕНТ ${days} ${plural(days, 'день', 'дня', 'дней')}</span>` : ''}</div></div>
-      <div class="ringwrap">${ring(today / DAILY_GOAL, 'var(--accent)', 'var(--line)', 8)}<div class="ringc"><div>${Math.min(today, DAILY_GOAL)}<small>из ${DAILY_GOAL}</small></div></div></div>
+      <div class="ringwrap">${ring(today / DAILY_GOAL, 'var(--accent)', 'var(--line)', 8)}<div class="ringc"><div>${today}<small>из ${DAILY_GOAL}</small></div></div></div>
     </section>
     ${DATA.subjects.map(s => {
       const n = DATA.questions.filter(q => q.subject === s.id).length, m = mistakesOf(s.id).length;
@@ -149,7 +164,7 @@ function variantList(sid) {
 }
 function viewSubject(el) {
   const sid = page.sid, sd = subj(sid), m = mistakesOf(sid).length, h = store.get('history', []);
-  $('#title').textContent = sd.name;
+  setNav(sd.name, { large: true, back: { label: 'Тесты', fn: () => go('home') } });
   const last = id => { const a = h.filter(x => x.subject === sid && x.mode === 'variant' && x.variant === id); return a[a.length - 1]; };
   const cls = x => !x ? '' : pct(x.got, x.max) >= 70 ? 'ok' : pct(x.got, x.max) >= 50 ? 'gold' : 'bad';
   const groups = variantList(sid);
@@ -161,8 +176,7 @@ function viewSubject(el) {
         return `<button class="card vrow" data-var="${esc(v.id)}"><span class="vnum">${/^\d+$/.test(v.label) ? esc(v.label) : i + 1}</span><span class="grow"><b>${/^\d+$/.test(v.label) ? 'Вариант ' + esc(v.label) : esc(v.label)}</b><br><span class="muted">${v.n} ${plural(v.n, 'вопрос', 'вопроса', 'вопросов')}</span></span>${l ? `<span class="pill ${p >= 70 ? 'ok' : p >= 50 ? 'gold' : 'bad'}">${l.got}/${l.max} · ${p}%</span>` : ''}${ic('chev')}</button>`; }).join('')}</div>`}</details>`;
   };
   el.innerHTML = `<div class="stack sub-${sid}">
-    <button class="btn ghost back" id="back">${ic('left')} Все предметы</button>
-    <section class="card sub-head"><div class="chipico">${ic(sid)}</div><div><h2>${esc(sd.name)}</h2><span class="muted">${DATA.questions.filter(q => q.subject === sid).length} вопросов в базе</span></div></section>
+    <section class="card sub-head"><div class="chipico">${ic(sid)}</div><div><b>${DATA.questions.filter(q => q.subject === sid).length} вопросов в базе</b><br><span class="muted">Выберите вариант или пройдите случайный тест</span></div></section>
     <h3 class="sect">Пробные тесты</h3>
     ${groups.length ? groups.map(groupHtml).join('') : '<p class="muted">Готовых тестов пока нет. Добавьте их во вкладке «Вопросы».</p>'}
     <h3 class="sect">Случайный тест</h3>
@@ -170,16 +184,14 @@ function viewSubject(el) {
     <h3 class="sect">Работа над ошибками</h3>
     <section class="card"><p class="muted" style="margin:0 0 12px">${m ? `Накопилось ${m} ${plural(m, 'неверный вопрос', 'неверных вопроса', 'неверных вопросов')}. Сначала разберите их с правильными ответами, потом откроется тест.` : 'Ошибок нет. Они появятся здесь после первого теста.'}</p>
       <button class="btn sec" id="rev" ${m ? '' : 'disabled'}>${ic('bulb')} Разобрать ошибки${m ? ' (' + m + ')' : ''}</button></section></div>`;
-  $('#back').onclick = () => go('home');
   $('#rand').onclick = () => startTest(sid, 'exam');
   $('#rev').onclick = () => openReview(sid);
   el.querySelectorAll('[data-var]').forEach(b => b.onclick = () => startTest(sid, 'variant', b.dataset.var));
 }
 function viewReview(el) {
   const sid = page.sid, sd = subj(sid), qs = mistakesOf(sid);
-  $('#title').textContent = 'Разбор ошибок';
+  setNav('Разбор ошибок', { large: true, back: { label: 'Назад', fn: () => openSubject(sid) } });
   el.innerHTML = `<div class="stack sub-${sid}">
-    <button class="btn ghost back" id="back">${ic('left')} ${esc(sd.name)}</button>
     <section class="card"><h2 style="font-size:17px">${qs.length} ${plural(qs.length, 'вопрос', 'вопроса', 'вопросов')} к разбору</h2>
       <p class="muted" style="margin:6px 0 0">Прочитайте вопросы и правильные ответы. Кнопка теста по ошибкам в самом конце страницы.</p></section>
     ${qs.map((q, i) => `<section class="card"><div class="row" style="justify-content:space-between"><span class="pill">${i + 1} / ${qs.length}</span><span class="muted">${esc(q.topic)}</span></div>
@@ -188,7 +200,6 @@ function viewReview(el) {
       ${q.unverified ? '<div class="status warn" style="margin-top:10px">Ответ не подтверждён: официального ключа не было, ответ подобран вручную. Сверьте его.</div>' : ''}
       ${q.explanation ? `<div class="hint">${ic('bulb')}<span>${esc(q.explanation)}</span></div>` : ''}</section>`).join('')}
     ${qs.length ? `<section class="card" style="text-align:center"><p class="muted" style="margin:0 0 12px">Разобрали все ответы? Теперь проверьте себя.</p><button class="btn gold" id="go">Пройти тест по ошибкам ${ic('right')}</button></section>` : '<p class="muted">Ошибок больше нет.</p>'}</div>`;
-  $('#back').onclick = () => openSubject(sid);
   if ($('#go')) $('#go').onclick = () => startTest(sid, 'mistakes');
 }
 const vars = sid => [...new Set(DATA.questions.filter(q => q.subject === sid && q.variant).map(q => q.variant))];
@@ -213,7 +224,7 @@ function stopTimer() { clearInterval(tick); tick = null; }
 
 function viewQuestion(el) {
   const q = S.qs[S.i], sel = S.ans[S.i], sd = subj(S.sid), multi = q.type === 'multiple';
-  $('#title').textContent = sd.name + (S.mode === 'mistakes' ? ' · ошибки' : S.mode === 'variant' ? ' · ' + S.vtitle : '');
+  setNav(sd.name + (S.mode === 'mistakes' ? ' · ошибки' : S.mode === 'variant' ? ' · ' + S.vtitle : ''));
   el.innerHTML = `<div class="sub-${S.sid}">
     <div class="segs">${S.qs.map((_, k) => `<i class="${k === S.i ? 'cur' : S.ans[k].length ? 'done' : ''}"></i>`).join('')}</div>
     <section class="card qcard">
@@ -275,7 +286,7 @@ function viewResult(el) {
   const p = pct(S.got, S.max), wrong = S.res.filter(r => !r.full).length, secs = (S.end - S.start) / 1000 | 0;
   const msg = p >= 85 ? 'Отличный результат' : p >= 70 ? 'Хорошо, чуть-чуть до отличного' : p >= 50 ? 'Есть над чем поработать' : 'Разберём ошибки и повторим';
   const col = p >= 70 ? 'var(--ok)' : p >= 50 ? 'var(--gold)' : 'var(--bad)';
-  $('#title').textContent = 'Результат';
+  setNav('Результат');
   el.innerHTML = `<div class="stack sub-${S.sid}">
     <section class="card result">
       <span class="eyebrow">${esc(subj(S.sid).name)}${S.mode === 'mistakes' ? ' · работа над ошибками' : S.mode === 'variant' ? ' · ' + S.vtitle : ''}</span>
@@ -394,11 +405,7 @@ function viewRemind(el) {
     </section>
     <section class="card"><h3 style="font-size:16px">Дата ЕНТ</h3>
       <p class="muted" style="margin:6px 0 12px">Покажем обратный отсчёт на главной.</p>
-      <input type="date" id="exam" value="${store.get('examDate', '')}"></section>
-    <section class="card"><h3 style="font-size:16px">Как получать на телефоне</h3>
-      <p class="muted" style="margin:8px 0 0"><b>Android (Chrome):</b> меню ⋮ → «Установить приложение», затем включите напоминания.<br>
-      <b>iPhone (Safari, iOS 16.4+):</b> «Поделиться» → «На экран Домой», откройте иконку и включите напоминания. В обычной вкладке Safari push не работает.<br>
-      <b>Компьютер:</b> значок установки в адресной строке Chrome или Edge.</p></section></div>`;
+      <input type="date" id="exam" value="${store.get('examDate', '')}"></section></div>`;
   const keep = () => store.set('reminders', { ...r, times, days });
   el.querySelectorAll('[data-t]').forEach(i => i.onchange = () => times[+i.dataset.t] = i.value);
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { times.splice(+b.dataset.rm, 1); keep(); render(); });
